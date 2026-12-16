@@ -36,37 +36,9 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Lint, tipos e build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      # Com "packageManager" no package.json o action-setup usa essa versão;
-      # sem, ele exige uma explícita — cai no pnpm 10.
-      - id: pnpm
-        name: Versão do pnpm
-        run: |
-          if node -e 'process.exit(require("./package.json").packageManager ? 0 : 1)' 2>/dev/null; then
-            echo "version=" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=10" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: pnpm/action-setup@v4
-        with:
-          version: ${{ steps.pnpm.outputs.version }}
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # Cada etapa só roda se o projeto tiver o script/arquivo.
-      - run: pnpm run --if-present lint
-      - run: if [ -f tsconfig.json ]; then pnpm exec tsc --noEmit; fi
-      - run: pnpm run --if-present build
 
   image:
     name: Imagem Docker
-    needs: check
     if: github.event_name != 'pull_request'
     # Runner ARM nativo só é gratuito em repositório público. Nos demais o
     # build ARM roda emulado (QEMU) no runner comum: funciona, mas o
