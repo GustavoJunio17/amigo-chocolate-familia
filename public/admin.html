@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Organizador · Amigo Chocolate</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍫</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="wrap"><h1>Área do organizador</h1></div></header>
+
+<main class="wrap grid">
+ <form class="card" id="orgLogin" hidden>
+  <h2>Entrar</h2>
+  <label for="adm">Senha do organizador</label>
+  <input id="adm" type="password" maxlength="200" autocomplete="current-password" required>
+  <div class="row"><button id="bAdm" type="submit">Entrar</button></div>
+  <div class="msg" id="mAdm" role="status"></div>
+ </form>
+ <div class="card" id="orgPanel" hidden>
+  <h2>Painel do sorteio</h2>
+  <p class="hint">Daqui dá para marcar a data, tirar alguém da lista e sortear. Os resultados nunca aparecem aqui.</p>
+  <label for="dt">Data e hora do sorteio</label>
+  <input id="dt" type="datetime-local">
+  <div class="row"><button id="bData" type="button" class="ghost">Salvar data</button></div>
+  <div class="label">Participantes</div>
+  <div class="chips" id="listaAdm"></div>
+  <div class="row">
+   <button id="bSort" type="button">Sortear</button>
+   <button id="bDesf" type="button" class="ghost">Desfazer sorteio</button>
+  </div>
+  <p class="hint" id="sortInfo"></p>
+  <div class="msg" id="mOrg" role="status"></div>
+ </div>
+ <div class="card">
+  <h2>Como funciona o segredo</h2>
+  <p>No cadastro, o navegador de cada pessoa cria um cadeado só dela, trancado com a palavra secreta. No sorteio, o nome que cada um tirou é guardado dentro desse cadeado. Este painel não consegue abrir. Por isso você pode participar também.</p>
+  <p class="hint">Se alguém esquecer a palavra secreta: desfaça o sorteio, tire a pessoa da lista, peça para ela se cadastrar de novo e sorteie outra vez.</p>
+ </div>
+</main>
+
+<script type="module">
+import { $, msg, fmt, api, acompanhar } from '/comum.js';
+let est = { pessoas: [] };
+
+const atualizar = acompanhar(e => { est = e; render(); }, err => msg('mOrg', err.message, 'err'));
+
+function render() {
+  const sorteado = !!est.sorteadoEm, n = est.pessoas.length;
+  const teste = !est.data || Date.now() < new Date(est.data).getTime();
+  if (est.data && !$('dt').value) {
+    const d = new Date(est.data);
+    $('dt').value = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  $('listaAdm').replaceChildren(...est.pessoas.map(p => {
+    const s = document.createElement('span'); s.className = 'chip'; s.append(p.nome);
+    if (!sorteado) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'tirar'; b.setAttribute('aria-label', 'Tirar ' + p.nome);
+      b.onclick = () => confirmar(b, 'certeza?', () => acao('remover', { id: p.id }, p.nome + ' saiu da lista.'));
+      s.append(b);
+    }
+    return s;
+  }));
+  if (!n) $('listaAdm').textContent = 'Ninguém ainda.';
+  $('bSort').disabled = n < 3; $('bDesf').disabled = !sorteado;
+  if (!$('bSort').dataset.c) $('bSort').textContent = (sorteado ? 'Sortear de novo' : 'Sortear') + (teste ? ' (teste)' : '');
+  $('sortInfo').textContent = n < 3 ? 'É preciso pelo menos 3 participantes.'
+    : (sorteado ? 'Último sorteio em ' + fmt(est.sorteadoEm) + '. Sortear de novo apaga o resultado anterior. ' : '')
+    + (teste ? 'Ainda não chegou a data' + (est.data ? ' (' + fmt(est.data) + ')' : '') + ', então use para testar e sorteie de novo no dia.' : 'Já é a data: pode fazer o sorteio valendo.');
+}
+
+// Primeiro clique pede confirmação, segundo executa; desiste sozinho em 5s.
+function confirmar(btn, txt, fn) {
+  const voltar = () => { clearTimeout(btn.dataset.c); delete btn.dataset.c; btn.textContent = btn.dataset.o; };
+  if (btn.dataset.c) { voltar(); fn(); return; }
+  btn.dataset.o = btn.textContent; btn.textContent = txt;
+  btn.dataset.c = setTimeout(voltar, 5000);
+}
+
+async function acao(rota, dados, ok) {
+  try { await api('admin/' + rota, dados); msg('mOrg', ok, 'ok'); }
+  catch (err) {
+    if (err.status === 401) { mostrar(false); return msg('mAdm', 'Sua sessão acabou. Entre de novo.', 'err'); }
+    msg('mOrg', err.message, 'err');
+  }
+  await atualizar();
+}
+
+function mostrar(logado) { $('orgLogin').hidden = logado; $('orgPanel').hidden = !logado; }
+
+$('orgLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('bAdm').disabled = true;
+  try { await api('admin/login', { senha: $('adm').value }); msg('mAdm', ''); mostrar(true); }
+  catch (err) { msg('mAdm', err.message, 'err'); }
+  $('adm').value = ''; $('bAdm').disabled = false;
+});
+$('bData').onclick = () => {
+  const v = $('dt').value;
+  if (!v) return msg('mOrg', 'Escolha uma data.', 'err');
+  acao('data', { data: new Date(v).toISOString() }, 'Data salva.');
+};
+$('bSort').onclick = () => confirmar($('bSort'), 'Confirmar sorteio', () => acao('sortear', {}, 'Sorteio feito! Ninguém tirou a si mesmo e ninguém se repetiu.'));
+$('bDesf').onclick = () => confirmar($('bDesf'), 'Apagar resultados?', () => acao('desfazer', {}, 'Sorteio desfeito. As inscrições estão abertas de novo.'));
+
+setInterval(render, 30000);
+await atualizar();
+mostrar(await api('admin/sessao').then(() => true, () => false));
+</script>
+</body>
+</html>

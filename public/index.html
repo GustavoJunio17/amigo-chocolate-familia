@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Amigo Chocolate da Família</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍫</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+ <div class="wrap hero">
+  <div>
+   <h1>Amigo Chocolate da Família</h1>
+   <p>Cadastre-se, espere o sorteio e descubra quem você tirou. Só você vê o seu resultado: ele fica trancado com a sua palavra secreta.</p>
+   <div class="stat">
+    <div><b id="sCount">–</b><span>participantes</span></div>
+    <div><b id="sDate">–</b><span>data do sorteio</span></div>
+    <div><b id="sStatus">–</b><span>situação</span></div>
+   </div>
+  </div>
+  <svg class="bar" viewBox="0 0 320 240" role="img" aria-label="Barra de chocolate embrulhada com laço">
+   <rect x="20" y="40" width="280" height="160" rx="18" fill="#6b3a24"/>
+   <g fill="#7d4630" stroke="#4e2817" stroke-width="4">
+    <rect x="36" y="56" width="74" height="60" rx="8"/><rect x="123" y="56" width="74" height="60" rx="8"/><rect x="210" y="56" width="74" height="60" rx="8"/>
+    <rect x="36" y="124" width="74" height="60" rx="8"/><rect x="123" y="124" width="74" height="60" rx="8"/><rect x="210" y="124" width="74" height="60" rx="8"/>
+   </g>
+   <path d="M20 40h140v160H38a18 18 0 0 1-18-18z" fill="#ff5c8a" opacity=".92"/>
+   <rect x="138" y="40" width="22" height="160" fill="#f2c14e"/>
+   <path d="M149 40c-30-38-74-22-56 6 10 14 40 6 56-6zm0 0c30-38 74-22 56 6-10 14-40 6-56-6z" fill="#f2c14e" stroke="#d9a32f" stroke-width="3"/>
+   <circle cx="149" cy="40" r="10" fill="#d9a32f"/>
+   <text x="80" y="132" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="30" fill="#fff">?</text>
+  </svg>
+ </div>
+</header>
+
+<nav><div class="wrap" role="tablist">
+ <button role="tab" aria-selected="true" data-p="p-cad">Cadastrar</button>
+ <button role="tab" aria-selected="false" data-p="p-ver">Ver quem eu tirei</button>
+</div></nav>
+
+<main class="wrap">
+ <div id="loading" class="notice">Carregando o sorteio…</div>
+
+ <section class="panel grid" id="p-cad" hidden>
+  <form class="card" id="fCad">
+   <h2>Entrar no sorteio</h2>
+   <p class="hint">Cada pessoa faz o próprio cadastro. Se alguém não tem como acessar, pode cadastrar essa pessoa junto com ela, deixando que ela escolha a palavra secreta.</p>
+   <label for="nome">Seu nome</label>
+   <input id="nome" maxlength="40" autocomplete="off" required>
+   <label for="pin1">Palavra secreta</label>
+   <input id="pin1" type="password" minlength="6" maxlength="64" autocomplete="new-password" required>
+   <p class="hint">Mínimo de 6 caracteres. Ela abre o seu resultado. Anote, porque não tem como recuperar.</p>
+   <label for="pin2">Repita a palavra secreta</label>
+   <input id="pin2" type="password" maxlength="64" autocomplete="new-password" required>
+   <label for="sug">Chocolate que eu gosto (opcional)</label>
+   <textarea id="sug" rows="2" maxlength="200" placeholder="Ex.: ao leite com amendoim, não gosto de amargo"></textarea>
+   <div class="row"><button id="bCad" type="submit">Me cadastrar</button></div>
+   <div class="msg" id="mCad" role="status"></div>
+  </form>
+  <div class="card">
+   <h2>Quem já entrou</h2>
+   <p class="hint" id="lockInfo"></p>
+   <div class="chips" id="lista"></div>
+  </div>
+ </section>
+
+ <section class="panel grid" id="p-ver" hidden>
+  <form class="card" id="fVer">
+   <h2>Quem eu tirei?</h2>
+   <p class="hint" id="verInfo"></p>
+   <label for="quem">Seu nome</label>
+   <select id="quem"></select>
+   <label for="pinV">Sua palavra secreta</label>
+   <input id="pinV" type="password" maxlength="64" autocomplete="current-password" required>
+   <div class="row"><button id="bVer" type="submit">Ver meu amigo chocolate</button></div>
+   <div class="msg" id="mVer" role="status"></div>
+   <div id="res" hidden class="reveal" aria-live="polite">
+    <p>Você tirou</p>
+    <div class="who" id="rNome"></div>
+    <p id="rSug"></p>
+    <div class="row"><button class="ghost" id="bEsc" type="button">Esconder</button></div>
+   </div>
+  </form>
+  <div class="card">
+   <h2>Guarde segredo</h2>
+   <p>Veja o resultado sem ninguém por perto e aperte <b>Esconder</b> depois. A página não guarda o seu resultado aberto: da próxima vez, vai pedir a palavra secreta de novo.</p>
+  </div>
+ </section>
+</main>
+
+<script type="module">
+import { $, msg, fmt, api, acompanhar, provar, criarCadeado, abrirCadeado } from '/comum.js';
+let est = { pessoas: [] };
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function show(id) { tabs.forEach(t => { const on = t.dataset.p === id; t.setAttribute('aria-selected', on); $(t.dataset.p).hidden = !on; }); }
+tabs.forEach(t => t.onclick = () => show(t.dataset.p));
+
+const atualizar = acompanhar(e => {
+  const primeira = !$('loading').hidden;
+  est = e;
+  const sorteado = !!est.sorteadoEm;
+  $('loading').hidden = true;
+  if (primeira) show(sorteado ? 'p-ver' : 'p-cad');
+  $('sCount').textContent = est.pessoas.length;
+  $('sDate').textContent = fmt(est.data);
+  $('sStatus').textContent = sorteado ? 'Sorteado!' : 'Inscrições abertas';
+  $('lista').replaceChildren(...est.pessoas.map(p => { const s = document.createElement('span'); s.className = 'chip'; s.textContent = p.nome; return s; }));
+  if (!est.pessoas.length) $('lista').textContent = 'Ninguém ainda. Entre primeiro!';
+  $('bCad').disabled = sorteado;
+  $('lockInfo').textContent = sorteado ? 'O sorteio já foi feito, então as inscrições estão fechadas.' : 'Número ímpar não tem problema: o sorteio forma uma roda, todo mundo dá e todo mundo recebe.';
+  const sel = $('quem'), cur = sel.value;
+  sel.replaceChildren(new Option('Escolha seu nome', ''), ...est.pessoas.map(p => new Option(p.nome, p.id)));
+  if (est.pessoas.some(p => p.id === cur)) sel.value = cur;
+  $('bVer').disabled = !sorteado;
+  $('verInfo').textContent = sorteado ? 'Escolha seu nome e digite sua palavra secreta.' : 'O sorteio ainda não aconteceu' + (est.data ? ' (marcado para ' + fmt(est.data) + ').' : '.');
+}, err => { $('loading').textContent = 'Erro ao carregar: ' + err.message; });
+if (window.isSecureContext) atualizar();
+else $('loading').textContent = 'Abra esta página pelo endereço com https:// para participar.';
+
+$('fCad').addEventListener('submit', async e => {
+  e.preventDefault();
+  const nome = $('nome').value.trim(), p1 = $('pin1').value;
+  if (!nome) return msg('mCad', 'Digite seu nome.', 'err');
+  if (p1.length < 6) return msg('mCad', 'A palavra secreta precisa ter pelo menos 6 caracteres.', 'err');
+  if (p1 !== $('pin2').value) return msg('mCad', 'As duas palavras secretas não são iguais.', 'err');
+  $('bCad').disabled = true; msg('mCad', 'Criando seu cadeado…');
+  try {
+    await api('participantes', { nome, sugestao: $('sug').value.trim(), ...await criarCadeado(p1) });
+    $('fCad').reset(); msg('mCad', 'Pronto, ' + nome + '! Seu nome está no sorteio. Guarde sua palavra secreta.', 'ok');
+  } catch (err) { msg('mCad', err.message, 'err'); }
+  await atualizar();
+  $('bCad').disabled = !!est.sorteadoEm;
+});
+
+$('fVer').addEventListener('submit', async e => {
+  e.preventDefault(); esconder();
+  const p = est.pessoas.find(x => x.id === $('quem').value), pin = $('pinV').value;
+  if (!p) return msg('mVer', 'Escolha seu nome.', 'err');
+  $('bVer').disabled = true; msg('mVer', 'Abrindo seu cadeado…');
+  try {
+    const cadeado = await api('ver', { id: p.id, prova: await provar(pin, p.salt) });
+    const alvoId = await abrirCadeado(pin, p.salt, cadeado);
+    const alvo = est.pessoas.find(x => x.id === alvoId);
+    if (!alvo) throw new Error('A lista mudou. Recarregue a página e tente de novo.');
+    $('rNome').textContent = alvo.nome;
+    $('rSug').textContent = alvo.sugestao ? 'Dica: ' + alvo.sugestao : 'Essa pessoa não deixou dica de chocolate.';
+    $('res').hidden = false; $('pinV').value = ''; msg('mVer', '');
+  } catch (err) { msg('mVer', err.message, 'err'); }
+  $('bVer').disabled = !est.sorteadoEm;
+});
+function esconder() { $('res').hidden = true; $('rNome').textContent = ''; $('rSug').textContent = ''; }
+$('bEsc').onclick = esconder;
+</script>
+</body>
+</html>
